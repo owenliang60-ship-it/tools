@@ -1,0 +1,35 @@
+{
+  "name": "cc-dashboard",
+  "version": "1.0.0",
+  "description": "Web dashboard for managing multiple Claude Code instances",
+  "type": "module",
+  "main": "dist/server/index.js",
+  "scripts": {
+    "dev": "npm run build && node dist/server/index.js",
+    "build": "npm run build:server && npm run build:client",
+    "build:server": "esbuild src/server/index.ts --bundle --platform=node --target=node18 --outdir=dist/server --format=esm --packages=external",
+    "build:client": "esbuild src/client/app.ts --bundle --outdir=dist/client --format=iife && cp src/client/index.html dist/client/ && cp src/client/style.css dist/client/",
+    "start": "node dist/server/index.js",
+    "test": "node --experimental-vm-modules node_modules/vitest/vitest.mjs run"
+  },
+  "keywords": [
+    "claude-code",
+    "dashboard",
+    "terminal",
+    "pty"
+  ],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.18.2",
+    "socket.io": "^4.7.2",
+    "node-pty": "^1.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.3.0",
+    "esbuild": "^0.19.0",
+    "@types/node": "^20.0.0",
+    "@types/express": "^4.17.0",
+    "vitest": "^1.0.0"
+  }
+}

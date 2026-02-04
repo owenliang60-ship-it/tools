@@ -1,0 +1,16 @@
+# OS
+.DS_Store
+
+# Claude Code
+.claude/
+.memory/
+
+# Dependencies
+node_modules/
+
+# Build
+dist/
+
+# Environment
+.env
+.env.local
