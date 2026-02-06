@@ -198,6 +198,7 @@ class CCDashboard {
   private sessionMetrics: Map<string, MetricsData> = new Map();
   private usageLimits: UsageLimits | null = null;
   private usagePollTimer: ReturnType<typeof setInterval> | null = null;
+  private countdownTimer: ReturnType<typeof setInterval> | null = null;
 
   // Metrics DOM refs
   private metricsPanel!: HTMLElement;
@@ -205,6 +206,7 @@ class CCDashboard {
   private metricsContextFill!: HTMLElement;
   private metrics5hValue!: HTMLElement;
   private metrics5hFill!: HTMLElement;
+  private metrics5hCountdown!: HTMLElement;
   private metrics7dValue!: HTMLElement;
   private metrics7dFill!: HTMLElement;
 
@@ -240,6 +242,7 @@ class CCDashboard {
     this.metricsContextFill = document.getElementById('metrics-context-fill')!;
     this.metrics5hValue = document.getElementById('metrics-5h-value')!;
     this.metrics5hFill = document.getElementById('metrics-5h-fill')!;
+    this.metrics5hCountdown = document.getElementById('metrics-5h-countdown')!;
     this.metrics7dValue = document.getElementById('metrics-7d-value')!;
     this.metrics7dFill = document.getElementById('metrics-7d-fill')!;
 
@@ -268,6 +271,9 @@ class CCDashboard {
     // Start usage limits polling
     this.fetchUsageLimits();
     this.usagePollTimer = setInterval(() => this.fetchUsageLimits(), 30_000);
+
+    // Start countdown timer (updates every second)
+    this.countdownTimer = setInterval(() => this.updateCountdown(), 1_000);
 
     // Start panorama polling
     this.fetchPanorama();
@@ -814,6 +820,31 @@ class CCDashboard {
     } else if (pct > 70) {
       el.classList.add('level-warning');
     }
+  }
+
+  private updateCountdown(): void {
+    const resetsAt = this.usageLimits?.five_hour?.resets_at;
+    if (!resetsAt) {
+      this.metrics5hCountdown.textContent = '';
+      return;
+    }
+
+    const now = Date.now();
+    const resetTime = new Date(resetsAt).getTime();
+    const diffMs = resetTime - now;
+
+    if (diffMs <= 0) {
+      this.metrics5hCountdown.textContent = '(resetting...)';
+      return;
+    }
+
+    const totalSec = Math.floor(diffMs / 1000);
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+
+    const pad = (n: number) => String(n).padStart(2, '0');
+    this.metrics5hCountdown.textContent = `${h}:${pad(m)}:${pad(s)}`;
   }
 
   // TTS Management

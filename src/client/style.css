@@ -418,10 +418,22 @@ body {
   letter-spacing: 0.5px;
 }
 
+.progress-value-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .progress-value {
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--text-secondary);
+}
+
+.progress-countdown {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  color: var(--text-muted);
 }
 
 .progress-track {
