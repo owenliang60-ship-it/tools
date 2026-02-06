@@ -78,25 +78,27 @@ interface Socket {
   connected: boolean;
 }
 
-// Command categories - organized by user specification
-const COMMAND_GROUPS: CommandGroup[] = [
-  {
-    label: 'CLI',
-    icon: '⌘',
-    color: 'builtin',
-    commands: [
-      { name: 'help', command: '/help', description: '帮助' },
-      { name: 'clear', command: '/clear', description: '清屏' },
-      { name: 'compact', command: '/compact', description: '压缩上下文' },
-      { name: 'config', command: '/config', description: '配置' },
-      { name: 'cost', command: '/cost', description: '查看花费' },
-      { name: 'doctor', command: '/doctor', description: '诊断问题' },
-      { name: 'init', command: '/init', description: '初始化项目' },
-      { name: 'memory', command: '/memory', description: '管理记忆' },
-      { name: 'review', command: '/review', description: '代码审查' },
-      { name: 'status', command: '/status', description: '状态' },
-    ]
-  },
+// Built-in CLI commands (always shown)
+const CLI_GROUP: CommandGroup = {
+  label: 'CLI',
+  icon: '⌘',
+  color: 'builtin',
+  commands: [
+    { name: 'help', command: '/help', description: '帮助' },
+    { name: 'clear', command: '/clear', description: '清屏' },
+    { name: 'compact', command: '/compact', description: '压缩上下文' },
+    { name: 'config', command: '/config', description: '配置' },
+    { name: 'cost', command: '/cost', description: '查看花费' },
+    { name: 'doctor', command: '/doctor', description: '诊断问题' },
+    { name: 'init', command: '/init', description: '初始化项目' },
+    { name: 'memory', command: '/memory', description: '管理记忆' },
+    { name: 'review', command: '/review', description: '代码审查' },
+    { name: 'status', command: '/status', description: '状态' },
+  ]
+};
+
+// Fallback groups if dynamic loading fails
+const FALLBACK_GROUPS: CommandGroup[] = [
   {
     label: '高频',
     icon: '★',
@@ -162,6 +164,9 @@ class CCDashboard {
   private panoramaData: ProjectData[] = [];
   private panoramaPollTimer: ReturnType<typeof setInterval> | null = null;
 
+  // Dynamic commands state
+  private dynamicGroups: CommandGroup[] | null = null;
+
   // DOM Elements
   private tabsContainer: HTMLElement;
   private terminalEl: HTMLElement;
@@ -180,6 +185,9 @@ class CCDashboard {
   private ttsToggle: HTMLButtonElement;
   private ttsMuted: boolean = false;
   private ttsVoice: SpeechSynthesisVoice | null = null;
+
+  // Toast DOM ref
+  private toastContainer: HTMLElement;
 
   // Panorama DOM refs
   private panoramaContainer: HTMLElement;
@@ -218,6 +226,9 @@ class CCDashboard {
     this.themeToggle = document.getElementById('theme-toggle') as HTMLButtonElement;
     this.ttsToggle = document.getElementById('tts-toggle') as HTMLButtonElement;
 
+    // Toast DOM ref
+    this.toastContainer = document.getElementById('toast-container')!;
+
     // Panorama DOM refs
     this.panoramaContainer = document.getElementById('panorama-container')!;
     this.panoramaGrid = document.getElementById('panorama-grid')!;
@@ -245,8 +256,9 @@ class CCDashboard {
     this.fetchHomeDir();
     this.fetchWorkspaces();
 
-    // Render commands panel
+    // Render commands panel (static first, then dynamic)
     this.renderCommandsPanel();
+    this.fetchSkillsAndPlugins();
 
     // Setup event listeners
     this.setupSocketListeners();
@@ -260,6 +272,9 @@ class CCDashboard {
     // Start panorama polling
     this.fetchPanorama();
     this.panoramaPollTimer = setInterval(() => this.fetchPanorama(), 60_000);
+
+    // Refresh skills/plugins every 5 minutes
+    setInterval(() => this.fetchSkillsAndPlugins(), 300_000);
   }
 
   private async fetchHomeDir(): Promise<void> {
@@ -268,7 +283,7 @@ class CCDashboard {
       const data = await res.json();
       this.homeDir = data.home;
     } catch {
-      console.error('Failed to fetch home directory');
+      this.showToast('Failed to load home directory', 'error');
     }
   }
 
@@ -280,12 +295,14 @@ class CCDashboard {
       this.workspaceRoot = data.root;
       this.populateWorkspaceSelect();
     } catch {
-      console.error('Failed to fetch workspaces');
+      this.showToast('Failed to load workspaces', 'error');
     }
   }
 
   private renderCommandsPanel(): void {
-    const groupsHtml = COMMAND_GROUPS.map(group => {
+    const groups = [CLI_GROUP, ...(this.dynamicGroups || FALLBACK_GROUPS)];
+
+    const groupsHtml = groups.map(group => {
       const buttonsHtml = group.commands.map(cmd =>
         `<button class="cmd-btn cmd-btn-${group.color}" data-cmd="${this.escapeHtml(cmd.command)}" data-tooltip="${this.escapeHtml(cmd.description || cmd.name)}">${this.escapeHtml(cmd.name)}</button>`
       ).join('');
@@ -312,6 +329,56 @@ class CCDashboard {
         }
       });
     });
+  }
+
+  private async fetchSkillsAndPlugins(): Promise<void> {
+    try {
+      const [skillsRes, pluginsRes] = await Promise.all([
+        fetch('/api/skills'),
+        fetch('/api/plugins'),
+      ]);
+
+      const groups: CommandGroup[] = [];
+
+      if (skillsRes.ok) {
+        const { skills } = await skillsRes.json();
+        if (skills && skills.length > 0) {
+          groups.push({
+            label: 'Skills',
+            icon: '★',
+            color: 'primary',
+            commands: skills.map((s: { name: string; description: string; command: string }) => ({
+              name: s.name,
+              command: s.command,
+              description: s.description || s.name,
+            })),
+          });
+        }
+      }
+
+      if (pluginsRes.ok) {
+        const { plugins } = await pluginsRes.json();
+        if (plugins && plugins.length > 0) {
+          groups.push({
+            label: 'Plugins',
+            icon: '◆',
+            color: 'dev',
+            commands: plugins.map((p: { name: string; command: string }) => ({
+              name: p.name,
+              command: p.command,
+              description: p.name,
+            })),
+          });
+        }
+      }
+
+      if (groups.length > 0) {
+        this.dynamicGroups = groups;
+        this.renderCommandsPanel();
+      }
+    } catch {
+      // Keep fallback groups on failure
+    }
   }
 
   private populateWorkspaceSelect(): void {
@@ -351,6 +418,13 @@ class CCDashboard {
         this.selectSession(sessions[0].id);
       }
       this.updateNoSessionState();
+
+      // Auto-request history for all reconnected sessions
+      sessions.forEach(session => {
+        if (!this.historyLoaded.has(session.id)) {
+          this.socket.emit('session:select', { id: session.id });
+        }
+      });
     });
 
     this.socket.on('session:created', (session: SessionInfo) => {
@@ -420,7 +494,7 @@ class CCDashboard {
     });
 
     this.socket.on('error', ({ message }: { message: string }) => {
-      console.error('Server error:', message);
+      this.showToast(message, 'error');
     });
   }
 
@@ -650,14 +724,14 @@ class CCDashboard {
 
         if (!res.ok) {
           const error = await res.json();
-          alert(error.error || 'Failed to create workspace');
+          this.showToast(error.error || 'Failed to create workspace', 'error');
           return;
         }
 
         const workspace = await res.json();
         this.socket.emit('session:create', { cwd: workspace.path, label: workspace.name });
       } catch (error) {
-        alert('Failed to create workspace');
+        this.showToast('Failed to create workspace', 'error');
         return;
       }
     } else {
@@ -910,6 +984,29 @@ class CCDashboard {
 
     const days = Math.floor(hours / 24);
     return `${days}d ago`;
+  }
+
+  // Toast Notifications
+  private showToast(message: string, type: 'error' | 'warning' | 'info'): void {
+    const toast = document.createElement('div');
+    toast.className = `toast toast-${type}`;
+    toast.textContent = message;
+    this.toastContainer.appendChild(toast);
+
+    // Enforce max 3 toasts
+    while (this.toastContainer.children.length > 3) {
+      this.toastContainer.removeChild(this.toastContainer.children[0]);
+    }
+
+    // Auto-dismiss after 4 seconds
+    setTimeout(() => {
+      toast.classList.add('toast-dismiss');
+      setTimeout(() => {
+        if (toast.parentNode) {
+          toast.parentNode.removeChild(toast);
+        }
+      }, 300);
+    }, 4000);
   }
 
   // Theme Management

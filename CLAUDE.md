@@ -19,14 +19,57 @@ Dashboard 通过 launchd 常驻运行，独立于 CC 会话。
 - **端口**: 3000
 - **特性**: 开机自启 + 挂了自动重启
 
-### 开发工作流
+### 开发工作流 (Git Worktree)
 
-⚠️ launchd 占着 3000 端口，不要直接 `npm run dev`，会端口冲突。
+> **2026-02-06 事故教训：绝对禁止在 main 分支 / Tools/ 目录直接开发。**
+> 详见 `docs/issues/production-incidents.md`
+
+**开发流程（强制执行）：**
 
 ```bash
-# 改完代码后：构建 + 重启服务（一条命令）
-npm run build && launchctl kickstart -k gui/$(id -u)/com.owen.cc-dashboard
+# 1. 在 Tools/ (main) 中创建开发分支
+cd ~/CC\ workspace/Tools
+git checkout -b dev/feature-name
+git checkout main
 
+# 2. 创建 worktree
+git worktree add ../Tools-dev dev/feature-name
+
+# 3. 在 worktree 中开发
+cd ~/CC\ workspace/Tools-dev
+npm install
+# ... 写代码、测试 ...
+
+# 4. 验证构建
+npm run build  # 在 worktree 中 build，不影响生产
+
+# 5. 开发完成，提交
+git add -A && git commit -m "描述"
+
+# 6. ⚠️ 部署到生产 — 必须用户确认！
+cd ~/CC\ workspace/Tools
+git merge dev/feature-name
+npm run build
+# 告知用户：准备重启 dashboard，会中断所有活跃对话
+# 用户确认后：
+launchctl kickstart -k gui/$(id -u)/com.owen.cc-dashboard
+
+# 7. 清理 worktree
+git worktree remove ../Tools-dev
+git branch -d dev/feature-name
+```
+
+**禁止事项：**
+- 禁止在 `~/CC workspace/Tools/`（main 分支）直接改代码
+- 禁止未经用户确认执行 `launchctl kickstart`
+- 禁止未经用户确认执行 `npm run build`（在 main/Tools/ 中）
+
+**允许事项：**
+- 在 `Tools-dev/` worktree 中自由开发、build、测试
+- 在 worktree 中 `npm run build` 验证编译（不影响生产）
+
+```bash
+# 其他常用命令
 # 手动停止服务
 launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.owen.cc-dashboard.plist
 
