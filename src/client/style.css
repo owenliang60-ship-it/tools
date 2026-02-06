@@ -551,21 +551,35 @@ body {
   background: var(--bg-secondary);
   border-top: 1px solid var(--border-color);
   flex-shrink: 0;
+  max-height: 200px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-tertiary) transparent;
   transition: background-color var(--transition-theme), border-color var(--transition-theme);
+}
+
+.commands-panel::-webkit-scrollbar { width: 6px; }
+.commands-panel::-webkit-scrollbar-track { background: transparent; }
+.commands-panel::-webkit-scrollbar-thumb {
+  background: var(--bg-tertiary);
+  border-radius: 3px;
+}
+.commands-panel::-webkit-scrollbar-thumb:hover {
+  background: var(--bg-hover);
 }
 
 .commands-row {
   display: flex;
   gap: 12px;
-  justify-content: space-between;
+  flex-wrap: wrap;
 }
 
 .cmd-group {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  flex: 1;
-  min-width: 0;
+  min-width: 120px;
+  flex: 1 1 auto;
 }
 
 .cmd-group-header {
@@ -576,6 +590,10 @@ body {
   border-bottom: 1px solid var(--border-color);
   margin-bottom: 2px;
   opacity: 0.7;
+  position: sticky;
+  top: 0;
+  background: var(--bg-secondary);
+  z-index: 1;
 }
 
 .cmd-group-icon {
@@ -593,7 +611,7 @@ body {
 
 .cmd-group-buttons {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   gap: 3px;
 }
 
