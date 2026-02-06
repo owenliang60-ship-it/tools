@@ -146,8 +146,8 @@ export class PTYManager extends EventEmitter {
 
     if (!detectedStatus) return;
 
-    // Debounce: running → 50ms (fast response), waiting/idle → 300ms (avoid flicker)
-    const delay = detectedStatus === 'running' ? 50 : 300;
+    // Debounce: running → 50ms (fast response), waiting/idle → 5s (avoid false voice alerts)
+    const delay = detectedStatus === 'running' ? 50 : 5000;
 
     const existingTimer = this.statusTimers.get(id);
     if (existingTimer) clearTimeout(existingTimer);
