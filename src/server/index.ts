@@ -5,6 +5,8 @@ import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 import { PTYManager } from './pty-manager.js';
 import { setupSocketHandler } from './socket-handler.js';
+import { MetricsStore } from './metrics-store.js';
+import { PanoramaStore } from './panorama-store.js';
 import type { ClientToServerEvents, ServerToClientEvents } from './types.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -23,6 +25,8 @@ const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
 });
 
 const ptyManager = new PTYManager();
+const metricsStore = new MetricsStore();
+const panoramaStore = new PanoramaStore();
 
 // Serve static files from client directory
 app.use(express.static(join(__dirname, '../client')));
@@ -34,6 +38,107 @@ app.use('/xterm-addon-fit', express.static(join(__dirname, '../../node_modules/@
 // API endpoint to get home directory
 app.get('/api/home', (_, res) => {
   res.json({ home: process.env.HOME || '~' });
+});
+
+// Claude config directory
+const CLAUDE_DIR = join(process.env.HOME || '~', '.claude');
+
+// API endpoint to get skills
+app.get('/api/skills', async (_, res) => {
+  try {
+    const { readdir, readFile, stat } = await import('fs/promises');
+    const skillsDir = join(CLAUDE_DIR, 'skills');
+    const entries = await readdir(skillsDir, { withFileTypes: true });
+
+    const skills: { name: string; description: string; command: string }[] = [];
+
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+
+      let content: string | null = null;
+      let skillPath: string;
+
+      if (entry.isDirectory()) {
+        // Directory: read skill.md or SKILL.md inside
+        skillPath = join(skillsDir, entry.name, 'skill.md');
+        try {
+          content = await readFile(skillPath, 'utf-8');
+        } catch {
+          // Try uppercase SKILL.md
+          try {
+            skillPath = join(skillsDir, entry.name, 'SKILL.md');
+            content = await readFile(skillPath, 'utf-8');
+          } catch {
+            // No skill.md found, skip
+            continue;
+          }
+        }
+      } else if (entry.name.endsWith('.md')) {
+        // Single .md file
+        skillPath = join(skillsDir, entry.name);
+        content = await readFile(skillPath, 'utf-8');
+      } else {
+        continue;
+      }
+
+      // Parse YAML frontmatter (handle both \n and \r\n line endings)
+      const frontmatterMatch = content.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+      if (frontmatterMatch) {
+        const frontmatter = frontmatterMatch[1];
+        const nameMatch = frontmatter.match(/^name:\s*(.+)$/m);
+        const descMatch = frontmatter.match(/^description:\s*["']?(.+?)["']?$/m);
+
+        if (nameMatch) {
+          // Clean up name: remove quotes and \r
+          const name = nameMatch[1].trim().replace(/\r/g, '').replace(/^["']|["']$/g, '');
+          const description = descMatch ? descMatch[1].trim().replace(/\r/g, '') : '';
+          skills.push({
+            name,
+            description,
+            command: `/${name}`,
+          });
+        }
+      }
+    }
+
+    // Sort by name
+    skills.sort((a, b) => a.name.localeCompare(b.name));
+    res.json({ skills });
+  } catch (error) {
+    console.error('Failed to list skills:', error);
+    res.status(500).json({ error: 'Failed to list skills' });
+  }
+});
+
+// API endpoint to get plugins
+app.get('/api/plugins', async (_, res) => {
+  try {
+    const { readFile } = await import('fs/promises');
+    const pluginsFile = join(CLAUDE_DIR, 'plugins', 'installed_plugins.json');
+
+    const content = await readFile(pluginsFile, 'utf-8');
+    const data = JSON.parse(content);
+
+    const plugins: { name: string; command: string }[] = [];
+
+    if (data.plugins) {
+      for (const key of Object.keys(data.plugins)) {
+        // key format: "name@marketplace"
+        const [name] = key.split('@');
+        plugins.push({
+          name,
+          command: `/${name}`,
+        });
+      }
+    }
+
+    // Sort by name
+    plugins.sort((a, b) => a.name.localeCompare(b.name));
+    res.json({ plugins });
+  } catch (error) {
+    console.error('Failed to list plugins:', error);
+    res.json({ plugins: [] });
+  }
 });
 
 // Workspace root directory
@@ -107,8 +212,40 @@ app.post('/api/workspaces', express.json(), async (req, res) => {
   }
 });
 
+// Status line data from bridge script
+app.post('/api/status-line/:sessionId', express.json(), (req, res) => {
+  const { sessionId } = req.params;
+  const data = req.body;
+
+  metricsStore.updateStatusLine(sessionId, data);
+  io.emit('metrics:statusline', { sessionId, statusLine: data });
+
+  res.json({ ok: true });
+});
+
+// Panorama API
+app.get('/api/panorama', async (_, res) => {
+  try {
+    const projects = await panoramaStore.getProjects();
+    res.json({ projects });
+  } catch (error) {
+    console.error('Failed to get panorama data:', error);
+    res.status(500).json({ error: 'Failed to get panorama data' });
+  }
+});
+
+// Usage limits from Anthropic OAuth API (5h / 7d)
+app.get('/api/usage-limits', async (_, res) => {
+  try {
+    const limits = await metricsStore.getUsageLimits();
+    res.json(limits);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch usage limits' });
+  }
+});
+
 // Setup Socket.IO handlers
-setupSocketHandler(io, ptyManager);
+setupSocketHandler(io, ptyManager, metricsStore);
 
 // Cleanup on shutdown
 const cleanup = () => {

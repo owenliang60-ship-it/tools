@@ -1,5 +1,6 @@
 import { Server, Socket } from 'socket.io';
 import { PTYManager } from './pty-manager.js';
+import { MetricsStore } from './metrics-store.js';
 import type { ClientToServerEvents, ServerToClientEvents, SessionInfo } from './types.js';
 import { randomUUID } from 'crypto';
 
@@ -7,7 +8,8 @@ type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
 export function setupSocketHandler(
   io: Server<ClientToServerEvents, ServerToClientEvents>,
-  ptyManager: PTYManager
+  ptyManager: PTYManager,
+  metricsStore: MetricsStore
 ): void {
   io.on('connection', (socket: TypedSocket) => {
     console.log(`Client connected: ${socket.id}`);
@@ -27,13 +29,14 @@ export function setupSocketHandler(
         });
 
         ptyManager.onExit(id, (code) => {
+          metricsStore.removeSession(id);
           io.emit('session:exited', { id, code });
         });
 
         // Listen for status changes
-        const statusHandler = (sessionId: string, status: string) => {
+        const statusHandler = (sessionId: string, status: string, previousStatus: string) => {
           if (sessionId === id) {
-            io.emit('session:status', { id: sessionId, status });
+            io.emit('session:status', { id: sessionId, status, previousStatus });
           }
         };
         ptyManager.on('status', statusHandler);
@@ -90,6 +93,14 @@ export function setupSocketHandler(
     // List sessions
     socket.on('session:list', () => {
       socket.emit('session:list', ptyManager.getAllSessions());
+    });
+
+    // Select session - send history buffer
+    socket.on('session:select', ({ id }) => {
+      const history = ptyManager.getOutputBuffer(id);
+      if (history) {
+        socket.emit('session:history', { id, data: history });
+      }
     });
 
     socket.on('disconnect', () => {

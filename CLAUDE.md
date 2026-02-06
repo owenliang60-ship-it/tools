@@ -10,6 +10,30 @@ npm run dev
 # Open http://localhost:3000
 ```
 
+## 部署 (launchd 常驻服务)
+
+Dashboard 通过 launchd 常驻运行，独立于 CC 会话。
+
+- **plist**: `~/Library/LaunchAgents/com.owen.cc-dashboard.plist`
+- **日志**: `~/.logs/cc-dashboard-stdout.log` / `cc-dashboard-stderr.log`
+- **端口**: 3000
+- **特性**: 开机自启 + 挂了自动重启
+
+### 开发工作流
+
+⚠️ launchd 占着 3000 端口，不要直接 `npm run dev`，会端口冲突。
+
+```bash
+# 改完代码后：构建 + 重启服务（一条命令）
+npm run build && launchctl kickstart -k gui/$(id -u)/com.owen.cc-dashboard
+
+# 手动停止服务
+launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/com.owen.cc-dashboard.plist
+
+# 手动启动服务
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.owen.cc-dashboard.plist
+```
+
 ## Architecture
 
 ```
@@ -92,6 +116,16 @@ src/
 4. 派发subagent网状推进
 5. 收集结果、处理异常、汇报完成
 
+### 核心工作特质
+
+> **在写任何代码之前，在 Planning 模式下无尽地审问用户的想法。不要假设任何问题。问问题直到没有假设剩下。**
+
+- 接到涉及代码的任务时，**必须先进入 Planning 模式**
+- 像苏格拉底一样追问：目标是什么？为什么？边界在哪？异常怎么处理？
+- 每一个你"觉得显然"的点，都要确认——它可能不显然
+- 直到你和用户对需求的理解完全对齐、零假设，才开始写代码
+- 目的：**避免工程中的反复返工**
+
 ### 任务前检查清单
 
 接到非trivial任务时，自动完成：
@@ -143,6 +177,22 @@ src/
 
 ---
 
+## 记忆系统
+
+> 三层缓存架构，与大管家共享。
+
+| 层级 | 位置 | 说明 |
+|------|------|------|
+| **L1** | `MEMORY.md` (自动注入) | 热索引，200行限制 |
+| **L2** | `~/CC workspace/.claude/long-term-memory.md` | 完整记忆，`/log` 写入 |
+| **L3** | Heptabase | 归档+搜索，`/journal` 写入 |
+
+**会话启动**：L1 自动注入；需主动读取 L2 获取完整上下文
+**会话中**：重要决策/偏好/洞察 → `/log` 记录到 L2
+**会话结束**：工作进度 → `/journal` 写入本地+Heptabase（双轨制）
+
+---
+
 ## 技术栈偏好
 
 - **后端**：Node.js (TypeScript)
@@ -155,7 +205,6 @@ src/
 ```
 Tools/
 ├── .claude/              # CC 配置
-├── .memory/              # 记忆文件
 ├── CLAUDE.md             # 本文件
 ├── docs/                 # 文档
 │   └── issues/           # 错题本
