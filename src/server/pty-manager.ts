@@ -144,13 +144,16 @@ export class PTYManager extends EventEmitter {
       }
     }
 
-    if (!detectedStatus) return;
-
-    // Debounce: running → 50ms (fast response), waiting/idle → 5s (avoid false voice alerts)
-    const delay = detectedStatus === 'running' ? 50 : 5000;
-
+    // Any visible output means session is active — always cancel pending waiting/idle timers.
+    // This prevents false "waiting" announcements when CC is still producing output
+    // but a chunk happened to match no status pattern (the timer would survive otherwise).
     const existingTimer = this.statusTimers.get(id);
     if (existingTimer) clearTimeout(existingTimer);
+
+    if (!detectedStatus) return;
+
+    // Debounce: running → 50ms (fast response), waiting/idle → 5s (require silence before confirming)
+    const delay = detectedStatus === 'running' ? 50 : 5000;
 
     const newStatus = detectedStatus;
     const timer = setTimeout(() => {
