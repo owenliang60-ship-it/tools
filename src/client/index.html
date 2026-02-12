@@ -35,18 +35,39 @@
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
           </svg>
         </button>
-        <button id="tts-toggle" class="tts-toggle" title="Toggle TTS notifications">
-          <svg class="icon-sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
-          </svg>
-          <svg class="icon-sound-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
-            <line x1="23" y1="9" x2="17" y2="15"/>
-            <line x1="17" y1="9" x2="23" y2="15"/>
-          </svg>
-        </button>
+        <div class="sound-control">
+          <button id="sound-toggle" class="sound-toggle" title="Toggle sound notifications">
+            <svg class="icon-sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            </svg>
+            <svg class="icon-sound-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+              <line x1="23" y1="9" x2="17" y2="15"/>
+              <line x1="17" y1="9" x2="23" y2="15"/>
+            </svg>
+          </button>
+          <button id="sound-pack-btn" class="sound-pack-btn" title="Select voice pack">
+            <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+              <path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <div id="sound-pack-menu" class="sound-pack-menu hidden">
+            <div class="sound-pack-option" data-pack="peon">
+              <span class="sound-pack-check"></span>
+              <span class="sound-pack-name">Orc Peon</span>
+            </div>
+            <div class="sound-pack-option" data-pack="peasant">
+              <span class="sound-pack-check"></span>
+              <span class="sound-pack-name">Human Peasant</span>
+            </div>
+            <div class="sound-pack-option" data-pack="ra2_soviet_engineer">
+              <span class="sound-pack-check"></span>
+              <span class="sound-pack-name">RA2 Soviet Engineer</span>
+            </div>
+          </div>
+        </div>
         <div class="header-status">
           <span id="connection-status" class="status-dot status-disconnected"></span>
           <span id="connection-text">Disconnected</span>

@@ -8,7 +8,7 @@
     "dev": "npm run build && node dist/server/index.js",
     "build": "npm run build:server && npm run build:client",
     "build:server": "esbuild src/server/index.ts --bundle --platform=node --target=node18 --outdir=dist/server --format=esm --packages=external",
-    "build:client": "esbuild src/client/app.ts --bundle --outdir=dist/client --format=iife && cp src/client/index.html dist/client/ && cp src/client/style.css dist/client/",
+    "build:client": "esbuild src/client/app.ts --bundle --outdir=dist/client --format=iife && cp src/client/index.html dist/client/ && cp src/client/style.css dist/client/ && cp -r src/client/audio dist/client/",
     "start": "node dist/server/index.js",
     "test": "node --experimental-vm-modules node_modules/vitest/vitest.mjs run"
   },

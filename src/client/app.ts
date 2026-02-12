@@ -182,9 +182,15 @@ class CCDashboard {
   private connectionText: HTMLElement;
   private commandsPanel: HTMLElement;
   private themeToggle: HTMLButtonElement;
-  private ttsToggle: HTMLButtonElement;
-  private ttsMuted: boolean = false;
-  private ttsVoice: SpeechSynthesisVoice | null = null;
+
+  // Sound pack system
+  private soundToggle: HTMLButtonElement;
+  private soundPackBtn: HTMLButtonElement;
+  private soundPackMenu: HTMLElement;
+  private soundMuted: boolean = false;
+  private currentPackId: string = 'peon';
+  private currentAudio: HTMLAudioElement | null = null;
+  private lastPlayedPerCategory: Map<string, string> = new Map();
 
   // Toast DOM ref
   private toastContainer: HTMLElement;
@@ -226,7 +232,9 @@ class CCDashboard {
     this.connectionText = document.getElementById('connection-text')!;
     this.commandsPanel = document.getElementById('commands-panel')!;
     this.themeToggle = document.getElementById('theme-toggle') as HTMLButtonElement;
-    this.ttsToggle = document.getElementById('tts-toggle') as HTMLButtonElement;
+    this.soundToggle = document.getElementById('sound-toggle') as HTMLButtonElement;
+    this.soundPackBtn = document.getElementById('sound-pack-btn') as HTMLButtonElement;
+    this.soundPackMenu = document.getElementById('sound-pack-menu')!;
 
     // Toast DOM ref
     this.toastContainer = document.getElementById('toast-container')!;
@@ -249,8 +257,8 @@ class CCDashboard {
     // Initialize theme
     this.initTheme();
 
-    // Initialize TTS
-    this.initTTS();
+    // Initialize sound system
+    this.initSound();
 
     // Connect to server
     this.socket = io();
@@ -441,6 +449,9 @@ class CCDashboard {
       this.renderTabs();
       this.selectSession(session.id);
       this.updateNoSessionState();
+
+      // Play greeting sound for new session
+      this.playSound('greeting');
     });
 
     this.socket.on('session:output', ({ id, data }: { id: string; data: string }) => {
@@ -464,9 +475,16 @@ class CCDashboard {
         session.status = status as SessionInfo['status'];
         this.renderTabs();
 
-        // TTS: announce when transitioning from running to waiting
+        // Sound notifications based on status transitions
         if (previousStatus === 'running' && status === 'waiting') {
-          this.announceWaiting(session);
+          // CC finished, waiting for user input
+          this.playSound('permission');
+        } else if (previousStatus !== 'running' && status === 'running') {
+          // CC started working
+          this.playSound('acknowledge');
+        } else if (previousStatus === 'running' && status === 'idle') {
+          // CC done, back to shell
+          this.playSound('complete');
         }
       }
     });
@@ -847,51 +865,209 @@ class CCDashboard {
     this.metrics5hCountdown.textContent = `${h}:${pad(m)}:${pad(s)}`;
   }
 
-  // TTS Management
-  private initTTS(): void {
-    const saved = localStorage.getItem('cc-dashboard-tts-muted');
-    this.ttsMuted = saved === 'true';
-    if (this.ttsMuted) {
-      this.ttsToggle.classList.add('muted');
+  // Sound Pack System
+  private static readonly SOUND_PACKS: Record<string, { display_name: string; categories: Record<string, { file: string; ext: string }[]> }> = {
+    peon: {
+      display_name: 'Orc Peon',
+      categories: {
+        greeting: [
+          { file: 'PeonReady1', ext: 'wav' },
+          { file: 'PeonWhat1', ext: 'wav' },
+          { file: 'PeonWhat3', ext: 'wav' },
+        ],
+        acknowledge: [
+          { file: 'PeonYes1', ext: 'wav' },
+          { file: 'PeonYes2', ext: 'wav' },
+          { file: 'PeonYes3', ext: 'wav' },
+          { file: 'PeonYes4', ext: 'wav' },
+          { file: 'PeonYesAttack1', ext: 'wav' },
+          { file: 'PeonYesAttack2', ext: 'wav' },
+          { file: 'PeonYesAttack3', ext: 'wav' },
+        ],
+        complete: [
+          { file: 'PeonReady1', ext: 'wav' },
+          { file: 'PeonWhat4', ext: 'wav' },
+          { file: 'PeonYes3', ext: 'wav' },
+        ],
+        permission: [
+          { file: 'PeonWhat4', ext: 'wav' },
+          { file: 'PeonWhat2', ext: 'wav' },
+          { file: 'PeonWhat3', ext: 'wav' },
+          { file: 'PeonWhat1', ext: 'wav' },
+        ],
+        error: [
+          { file: 'PeonAngry4', ext: 'wav' },
+        ],
+        annoyed: [
+          { file: 'PeonAngry1', ext: 'wav' },
+          { file: 'PeonAngry2', ext: 'wav' },
+          { file: 'PeonAngry3', ext: 'wav' },
+        ],
+      },
+    },
+    peasant: {
+      display_name: 'Human Peasant',
+      categories: {
+        greeting: [
+          { file: 'PeasantReady1', ext: 'wav' },
+          { file: 'PeasantWhat1', ext: 'wav' },
+          { file: 'PeasantWhat2', ext: 'wav' },
+        ],
+        acknowledge: [
+          { file: 'PeasantYes1', ext: 'wav' },
+          { file: 'PeasantYes2', ext: 'wav' },
+          { file: 'PeasantYes3', ext: 'wav' },
+          { file: 'PeasantYes4', ext: 'wav' },
+          { file: 'PeasantYesAttack1', ext: 'wav' },
+          { file: 'PeasantYesAttack2', ext: 'wav' },
+        ],
+        complete: [
+          { file: 'PeasantReady1', ext: 'wav' },
+          { file: 'PeasantYes1', ext: 'wav' },
+          { file: 'PeasantYes3', ext: 'wav' },
+          { file: 'PeasantWhat3', ext: 'wav' },
+        ],
+        permission: [
+          { file: 'PeasantWhat1', ext: 'wav' },
+          { file: 'PeasantWhat2', ext: 'wav' },
+          { file: 'PeasantWhat3', ext: 'wav' },
+          { file: 'PeasantWhat4', ext: 'wav' },
+        ],
+        error: [
+          { file: 'PeasantYesAttack4', ext: 'wav' },
+          { file: 'PeasantYesAttack3', ext: 'wav' },
+        ],
+        annoyed: [
+          { file: 'PeasantAngry1', ext: 'wav' },
+          { file: 'PeasantAngry2', ext: 'wav' },
+          { file: 'PeasantAngry3', ext: 'wav' },
+          { file: 'PeasantAngry4', ext: 'wav' },
+          { file: 'PeasantAngry5', ext: 'wav' },
+        ],
+      },
+    },
+    ra2_soviet_engineer: {
+      display_name: 'RA2 Soviet Engineer',
+      categories: {
+        greeting: [
+          { file: 'ToolsReady', ext: 'mp3' },
+          { file: 'YesCommander', ext: 'mp3' },
+          { file: 'Engineering', ext: 'mp3' },
+        ],
+        acknowledge: [
+          { file: 'PowerUp', ext: 'mp3' },
+          { file: 'Engineering', ext: 'mp3' },
+          { file: 'CheckingDesigns', ext: 'mp3' },
+          { file: 'ExaminingDiagrams', ext: 'mp3' },
+        ],
+        complete: [
+          { file: 'Engineering', ext: 'mp3' },
+        ],
+        permission: [
+          { file: 'Information', ext: 'mp3' },
+        ],
+        error: [
+          { file: 'GetMeOuttaHere', ext: 'mp3' },
+        ],
+        annoyed: [
+          { file: 'GetMeOuttaHere', ext: 'mp3' },
+        ],
+      },
+    },
+  };
+
+  private initSound(): void {
+    // Restore mute state
+    const savedMuted = localStorage.getItem('cc-dashboard-sound-muted');
+    this.soundMuted = savedMuted === 'true';
+    if (this.soundMuted) {
+      this.soundToggle.classList.add('muted');
     }
-    this.ttsToggle.addEventListener('click', () => this.toggleTTS());
 
-    // Pick a natural-sounding Chinese voice
-    this.pickTTSVoice();
-    // Voices may load async in some browsers
-    window.speechSynthesis?.addEventListener('voiceschanged', () => this.pickTTSVoice());
-  }
-
-  private pickTTSVoice(): void {
-    const voices = window.speechSynthesis?.getVoices() || [];
-    // Prefer these natural macOS Chinese voices, in order
-    const preferred = ['Tingting', 'Sinji', 'Meijia', 'Lili'];
-    for (const name of preferred) {
-      const v = voices.find(v => v.name.includes(name) && v.lang.startsWith('zh'));
-      if (v) { this.ttsVoice = v; return; }
+    // Restore selected pack
+    const savedPack = localStorage.getItem('cc-dashboard-sound-pack');
+    if (savedPack && CCDashboard.SOUND_PACKS[savedPack]) {
+      this.currentPackId = savedPack;
     }
-    // Fallback: any zh voice that isn't "compact" (low quality)
-    const zhVoice = voices.find(v => v.lang.startsWith('zh') && !v.name.toLowerCase().includes('compact'));
-    if (zhVoice) this.ttsVoice = zhVoice;
+    this.updatePackMenuSelection();
+
+    // Mute/unmute toggle
+    this.soundToggle.addEventListener('click', () => this.toggleSound());
+
+    // Pack dropdown toggle
+    this.soundPackBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.soundPackMenu.classList.toggle('hidden');
+    });
+
+    // Pack selection
+    this.soundPackMenu.querySelectorAll('.sound-pack-option').forEach(option => {
+      option.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const packId = (option as HTMLElement).dataset.pack;
+        if (packId && CCDashboard.SOUND_PACKS[packId]) {
+          this.currentPackId = packId;
+          localStorage.setItem('cc-dashboard-sound-pack', packId);
+          this.updatePackMenuSelection();
+          this.soundPackMenu.classList.add('hidden');
+          // Play greeting as preview
+          this.playSound('greeting');
+        }
+      });
+    });
+
+    // Close menu when clicking outside
+    document.addEventListener('click', () => {
+      this.soundPackMenu.classList.add('hidden');
+    });
   }
 
-  private toggleTTS(): void {
-    this.ttsMuted = !this.ttsMuted;
-    localStorage.setItem('cc-dashboard-tts-muted', String(this.ttsMuted));
-    this.ttsToggle.classList.toggle('muted', this.ttsMuted);
+  private updatePackMenuSelection(): void {
+    this.soundPackMenu.querySelectorAll('.sound-pack-option').forEach(option => {
+      const packId = (option as HTMLElement).dataset.pack;
+      option.classList.toggle('active', packId === this.currentPackId);
+    });
   }
 
-  private announceWaiting(session: SessionInfo): void {
-    if (this.ttsMuted) return;
-    if (!window.speechSynthesis) return;
+  private toggleSound(): void {
+    this.soundMuted = !this.soundMuted;
+    localStorage.setItem('cc-dashboard-sound-muted', String(this.soundMuted));
+    this.soundToggle.classList.toggle('muted', this.soundMuted);
+    // Stop any currently playing audio
+    if (this.soundMuted && this.currentAudio) {
+      this.currentAudio.pause();
+      this.currentAudio = null;
+    }
+  }
 
-    const utterance = new SpeechSynthesisUtterance(`CC在${session.label}等你回复`);
-    utterance.lang = 'zh-CN';
-    if (this.ttsVoice) utterance.voice = this.ttsVoice;
-    utterance.rate = 1.0;
-    utterance.pitch = 1.1;
-    utterance.volume = 1.0;
-    window.speechSynthesis.speak(utterance);
+  private playSound(category: string): void {
+    if (this.soundMuted) return;
+
+    const pack = CCDashboard.SOUND_PACKS[this.currentPackId];
+    if (!pack) return;
+
+    const sounds = pack.categories[category];
+    if (!sounds || sounds.length === 0) return;
+
+    // Pick a random sound, avoiding the last played one for this category
+    const lastPlayed = this.lastPlayedPerCategory.get(category);
+    let candidates = sounds.filter(s => s.file !== lastPlayed);
+    if (candidates.length === 0) candidates = sounds;
+
+    const picked = candidates[Math.floor(Math.random() * candidates.length)];
+    this.lastPlayedPerCategory.set(category, picked.file);
+
+    // Stop any currently playing audio
+    if (this.currentAudio) {
+      this.currentAudio.pause();
+      this.currentAudio = null;
+    }
+
+    const audio = new Audio(`audio/${this.currentPackId}/${picked.file}.${picked.ext}`);
+    this.currentAudio = audio;
+    audio.play().catch(() => {
+      // Autoplay may be blocked — ignore silently
+    });
   }
 
   // Panorama
