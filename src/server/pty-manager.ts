@@ -144,16 +144,23 @@ export class PTYManager extends EventEmitter {
       }
     }
 
-    // Any visible output means session is active — always cancel pending waiting/idle timers.
-    // This prevents false "waiting" announcements when CC is still producing output
-    // but a chunk happened to match no status pattern (the timer would survive otherwise).
-    const existingTimer = this.statusTimers.get(id);
-    if (existingTimer) clearTimeout(existingTimer);
+    // Only cancel pending timers when we detect a conflicting status.
+    // Previously, ANY output would cancel timers — this caused waiting/idle sounds
+    // to be swallowed by trailing terminal output (ANSI cleanup, rendering artifacts).
+    // Now: only a 'running' signal cancels pending waiting/idle timers.
+    if (detectedStatus === 'running') {
+      const existingTimer = this.statusTimers.get(id);
+      if (existingTimer) clearTimeout(existingTimer);
+    }
 
     if (!detectedStatus) return;
 
-    // Debounce: running → 50ms (fast response), waiting/idle → 5s (require silence before confirming)
-    const delay = detectedStatus === 'running' ? 50 : 5000;
+    // Cancel existing timer before setting a new one for the same session
+    const existingTimer = this.statusTimers.get(id);
+    if (existingTimer) clearTimeout(existingTimer);
+
+    // Debounce: running → 50ms (fast response), waiting/idle → 2s (reduced from 5s)
+    const delay = detectedStatus === 'running' ? 50 : 2000;
 
     const newStatus = detectedStatus;
     const timer = setTimeout(() => {
